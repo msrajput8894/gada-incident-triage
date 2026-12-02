@@ -1,0 +1,8 @@
+.git
+.gitignore
+.env
+node_modules
+tests
+docs
+coverage
+data
