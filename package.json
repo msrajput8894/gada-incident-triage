@@ -1,0 +1,19 @@
+{
+  "name": "gada-incident-triage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only alert triage service for Gada Electronics",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0"
+  }
+}
