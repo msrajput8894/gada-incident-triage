@@ -42,9 +42,15 @@ function validateDiagnosis(value, namespace) {
 
 function parseDiagnosis(text, namespace) {
   if (typeof text !== 'string') throw new TypeError('Model response must be text');
+  let jsonText = text.trim();
+  if (jsonText.startsWith('```')) {
+    const fence = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(jsonText);
+    if (!fence) throw new TypeError('Model response was not valid JSON');
+    jsonText = fence[1].trim();
+  }
   let parsed;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(jsonText);
   } catch {
     throw new TypeError('Model response was not valid JSON');
   }

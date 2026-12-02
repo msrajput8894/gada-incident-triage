@@ -23,7 +23,7 @@ test('requires a pinned model, explicit cost limits, and non-empty secret files 
     fs.writeFile(anthropic, 'anthropic-secret'),
     fs.writeFile(slack, 'slack-secret'),
   ]);
-  const config = await loadConfig({
+  const validEnv = {
     TRIAGE_ENABLED: 'true',
     PORT: '8080',
     MODEL_MAX_INPUT_TOKENS: '16000',
@@ -36,11 +36,20 @@ test('requires a pinned model, explicit cost limits, and non-empty secret files 
     WEBHOOK_TOKEN_FILE: webhook,
     ANTHROPIC_API_KEY_FILE: anthropic,
     SLACK_BOT_TOKEN_FILE: slack,
-  });
+  };
+  const config = await loadConfig(validEnv);
   assert.equal(config.enabled, true);
   assert.equal(config.webhookToken, 'webhook-secret');
   assert.equal(config.anthropicApiKey, 'anthropic-secret');
   assert.equal(config.slackBotToken, 'slack-secret');
+  assert.equal((await loadConfig({
+    ...validEnv,
+    ANTHROPIC_MODEL: 'claude-sonnet-5-5',
+  })).model, 'claude-sonnet-5-5');
+  await assert.rejects(() => loadConfig({
+    ...validEnv,
+    ANTHROPIC_MODEL: 'claude-sonnet-4-5',
+  }), /pinned Claude model/);
 
   const invalidModel = {
     TRIAGE_ENABLED: 'true',

@@ -24,6 +24,8 @@ Collectors use fixed PromQL/LogQL and Kubernetes/Argo API paths; Claude receives
 
 Alert text and diagnostic output are treated as untrusted. Credentials, common PII and Slack mentions are redacted; evidence and upstream responses are bounded. The service is not safe to deploy with unrestricted internet egress: restrict Anthropic and Slack traffic through a domain-aware egress proxy first. See [`docs/security-design.md`](docs/security-design.md).
 
+The alert allowlist intentionally excludes `GadaMemoryTrendHigh`, `GadaSyntheticMonitorSilent`, `PrometheusVolumeLowSpace`, `HostRootDiskLowSpace`, and `HostRootDiskCritical`. These require dedicated memory-trend, synthetic-monitor, or node/storage evidence collectors; the current app-focused collectors cannot support reliable diagnoses for them.
+
 ## Local checks
 
 ```powershell

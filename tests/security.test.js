@@ -53,6 +53,10 @@ test('accepts only a strict diagnosis schema and a namespace-bound read-only com
     nextCommand: 'kubectl -n gada-stage describe deployment/gada-app',
   });
   assert.equal(parseDiagnosis(good, 'gada-stage').likelyCause, 'No ready app pods.');
+  assert.equal(
+    parseDiagnosis(`\`\`\`json\n${good}\n\`\`\``, 'gada-stage').likelyCause,
+    'No ready app pods.',
+  );
 
   const bad = JSON.stringify({
     likelyCause: 'Cause',

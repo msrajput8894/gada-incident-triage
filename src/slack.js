@@ -5,6 +5,7 @@ const { recordAudit } = require('./audit');
 
 const SLACK_POST_URL = 'https://slack.com/api/chat.postMessage';
 const MAX_SLACK_RESPONSE_BYTES = 16_000;
+const MAX_SLACK_MESSAGE_LENGTH = 4_500;
 
 async function readJsonLimited(response) {
   const reader = response.body.getReader();
@@ -36,7 +37,7 @@ async function postMessage({ token, channel, text, threadTs, fetchImpl = fetch }
     },
     body: JSON.stringify({
       channel,
-      text: redactText(text).slice(0, 2_800),
+      text: redactText(text, MAX_SLACK_MESSAGE_LENGTH),
       mrkdwn: false,
       ...(threadTs ? { thread_ts: threadTs } : {}),
       unfurl_links: false,

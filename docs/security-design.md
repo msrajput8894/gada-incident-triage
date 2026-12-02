@@ -16,7 +16,7 @@ The service is an operations-only workload, isolated from the Gada web applicati
 ## Request and evidence flow
 
 1. Accept only the Alertmanager webhook endpoint, a bounded JSON body, and authenticated bearer token. Reject malformed, oversized, unauthenticated, unsupported, or excessive alert batches. Ignore resolved alerts.
-2. Allow only known Gada alert names and exact environment namespaces (`gada-stage`, `gada-preprod`, `gada-prod`). Never construct resource names, label selectors, URLs, PromQL, LogQL, or shell arguments directly from arbitrary webhook text.
+2. Allow only known Gada alert names and exact environment namespaces (`gada-stage`, `gada-preprod`, `gada-prod`). `GadaMemoryTrendHigh`, `GadaSyntheticMonitorSilent`, `PrometheusVolumeLowSpace`, `HostRootDiskLowSpace`, and `HostRootDiskCritical` are intentionally excluded until dedicated evidence collectors exist. Never construct resource names, label selectors, URLs, PromQL, LogQL, or shell arguments directly from arbitrary webhook text.
 3. Deduplicate and rate-limit by validated alert fingerprint. Cap concurrent investigations, tool calls, time range, query response sizes, log lines, and total model input.
 4. The service—not Claude—runs a fixed set of collectors. Collectors have typed input/output and query templates. There is no shell, arbitrary SQL/PromQL/LogQL, command execution, or model-provided URL.
 5. Redact credentials, tokens, emails, phone numbers, and long opaque values from text evidence. Drop control characters, truncate each field and the overall evidence bundle, and include source/time metadata. Do not send raw request bodies or unbounded logs to Claude.

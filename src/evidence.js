@@ -4,7 +4,7 @@ const MAX_EVIDENCE_BYTES = 16_000;
 const MAX_ITEMS_PER_SOURCE = 20;
 const MAX_OBJECT_FIELDS = 30;
 
-function redactText(value) {
+function redactText(value, maxLength = 1_000) {
   return String(value ?? '')
     // Log and alert text can contain terminal controls or forged log delimiters.
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
@@ -17,7 +17,7 @@ function redactText(value) {
     .replace(/\b(password|secret|token|api[_-]?key)\b\s*[:=]\s*['"]?[^\s,;'" ]+/gi, '$1=[REDACTED]')
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[AWS_ACCESS_KEY]')
     .replace(/<[@#!][^>]{1,100}>/g, '[SLACK_REFERENCE]')
-    .slice(0, 1_000);
+    .slice(0, maxLength);
 }
 
 function sanitizeValue(value, stringLimit, depth = 0) {
