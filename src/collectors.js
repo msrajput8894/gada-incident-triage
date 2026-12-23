@@ -167,21 +167,33 @@ function createCollectors({
       lastTimestamp: event.lastTimestamp || event.eventTime,
       }));
     const logs = await Promise.all(pods.slice(0, MAX_LOG_PODS).map(async (pod) => {
-      if (!/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/.test(pod.name || '')) return undefined;
-      const path = `${namespacePath}/pods/${encodeURIComponent(pod.name)}/log?tailLines=60&timestamps=true`;
-      return tool(alert, 'kubernetes', `readPodLogs:${pod.name}`, async () => {
-        const response = await fetchImpl(new URL(path, kubernetesUrl), {
-          headers,
-          signal: AbortSignal.timeout(5_000),
+      if (!/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/.test(pod.name || '')) return [];
+      const readPodLogs = async (previous = false) => {
+        const query = new URLSearchParams({ tailLines: '60', timestamps: 'true' });
+        if (previous) query.set('previous', 'true');
+        const target = `${previous ? 'readPreviousPodLogs' : 'readPodLogs'}:${pod.name}`;
+        const text = await tool(alert, 'kubernetes', target, async () => {
+          const path = `${namespacePath}/pods/${encodeURIComponent(pod.name)}/log?${query}`;
+          const response = await fetchImpl(new URL(path, kubernetesUrl), {
+            headers,
+            signal: AbortSignal.timeout(5_000),
+          });
+          return readText(response);
         });
-        const text = await readText(response);
-        return `${pod.name}\n${text.split(/\r?\n/).slice(-60).join('\n')}`;
-      });
+        if (typeof text !== 'string') return undefined;
+        const label = previous ? ' (previous container)' : '';
+        return `${pod.name}${label}\n${text.split(/\r?\n/).slice(-60).join('\n')}`;
+      };
+      const requests = [readPodLogs()];
+      if (pod.containers.some((container) => container.restartCount > 0)) {
+        requests.push(readPodLogs(true));
+      }
+      return Promise.all(requests);
     }));
     return {
       pods: podList.unavailable ? [] : pods,
       events: eventList.unavailable ? [] : events,
-      logs: logs.filter((log) => typeof log === 'string'),
+      logs: logs.flat().filter((log) => typeof log === 'string'),
     };
   }
 

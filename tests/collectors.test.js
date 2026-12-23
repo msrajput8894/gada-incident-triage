@@ -37,12 +37,16 @@ test('collectors use fixed queries and audit each Kubernetes API request', async
       return Response.json({
         items: [{
           metadata: { name: 'gada-app-abc123' },
-          status: { phase: 'Running', containerStatuses: [] },
+          status: { phase: 'Running', containerStatuses: [{ name: 'app', restartCount: 2 }] },
         }],
       });
     }
     if (url.pathname.endsWith('/events')) return Response.json({ items: [] });
-    if (url.pathname.endsWith('/log')) return new Response('Started\ncontact user@example.com\n');
+    if (url.pathname.endsWith('/log')) {
+      return new Response(url.searchParams.get('previous') === 'true'
+        ? 'Cannot find module mongodb/lib/bulk/common\n'
+        : 'Started\ncontact user@example.com\n');
+    }
     if (url.pathname.endsWith('/applications/gada-stage')) {
       return Response.json({ metadata: { name: 'gada-stage' }, status: { history: [] } });
     }
@@ -65,9 +69,13 @@ test('collectors use fixed queries and audit each Kubernetes API request', async
 
   const k8sCalls = calls.filter((call) => call.url.hostname === 'kubernetes.local');
   assert.equal(k8sCalls.every((call) => call.options.headers.authorization === 'Bearer read-only-token'), true);
+  assert.equal(k8sCalls.some((call) => call.url.pathname.endsWith('/log')
+    && call.url.searchParams.get('previous') === 'true'), true);
   assert.equal(audit.filter((event) => event.event === 'tool_call').length, calls.length);
   assert.equal(audit.some((event) => event.summary || event.description), false);
   assert.equal(audit.some((event) => event.target === 'readPodLogs:gada-app-abc123'), true);
+  assert.equal(audit.some((event) => event.target === 'readPreviousPodLogs:gada-app-abc123'), true);
+  assert.equal(result.kubernetes.logs.some((log) => log.includes('Cannot find module mongodb/lib/bulk/common')), true);
 
   const bounded = boundEvidence({
     prometheus: result.prometheus,
