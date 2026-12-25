@@ -7,6 +7,7 @@ RUN npm ci --omit=dev
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production \
+    COPILOT_TELEMETRY_DISABLED=true \
     NODE_EXTRA_CA_CERTS=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules

@@ -1,11 +1,13 @@
 'use strict';
 
+process.env.COPILOT_TELEMETRY_DISABLED = 'true';
+
 const http = require('node:http');
 const { isAuthorized } = require('./auth');
 const { parseWebhook } = require('./alerts');
 const { loadConfig } = require('./config');
 const { createCollectors } = require('./collectors');
-const { createClaudeClient } = require('./claude');
+const { createCopilotClient } = require('./copilot');
 const { createSlackClient } = require('./slack');
 const { StateStore } = require('./state-store');
 const { investigate } = require('./triage');
@@ -94,13 +96,18 @@ function createServer({ enabled, webhookToken, processor, port = 8080, audit = r
 async function main() {
   const config = await loadConfig();
   const audit = createAudit(config.auditPath || '/var/lib/triage/audit.jsonl');
+  const copilot = config.enabled
+    ? createCopilotClient({
+      copilotGithubToken: config.copilotGithubToken,
+      copilotHome: config.copilotHome,
+    })
+    : undefined;
+  if (copilot) await copilot.start();
   const dependencies = config.enabled
     ? {
-      store: new StateStore(config.statePath, config.dailyCostCapUsd),
+      store: new StateStore(config.statePath, config.maxDailyCopilotRequests),
       collectors: createCollectors({ ...config, audit }),
-      claude: {
-        ...createClaudeClient({ ...config, audit }),
-      },
+      copilot,
       slack: createSlackClient({
         token: config.slackBotToken,
         channel: config.slackChannel,
@@ -119,7 +126,28 @@ async function main() {
     },
   });
   server.on('listening', () => audit('service_started', { port: config.port, enabled: config.enabled }));
-  const shutdown = () => server.close();
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    server.close(async (error) => {
+      if (error) {
+        process.stderr.write(`${JSON.stringify({ event: 'server_shutdown_failed', error: error.name })}\n`);
+        process.exitCode = 1;
+      }
+      try {
+        const errors = await copilot?.stop();
+        if (errors?.length) {
+          process.stderr.write(`${JSON.stringify({ event: 'copilot_shutdown_failed', count: errors.length })}\n`);
+          process.exitCode = 1;
+        }
+      } catch (shutdownError) {
+        const errorName = shutdownError instanceof Error ? shutdownError.name : 'UnknownError';
+        process.stderr.write(`${JSON.stringify({ event: 'copilot_shutdown_failed', error: errorName })}\n`);
+        process.exitCode = 1;
+      }
+    });
+  };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }

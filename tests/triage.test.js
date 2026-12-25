@@ -11,25 +11,21 @@ const alert = {
   severity: 'critical',
 };
 
-test('reserves cost before Claude and completes a read-only investigation', async () => {
+test('reserves a Copilot request before inference and completes a read-only investigation', async () => {
   const calls = [];
   const result = await investigate(alert, {
     store: {
       claim: async () => { calls.push('claim'); return true; },
-      reserveCost: async () => { calls.push('reserve'); return 'reservation'; },
-      settleCost: async () => { calls.push('settle'); },
+      reserveModelRequest: async () => { calls.push('reserve'); return 1; },
       finish: async (_fingerprint, { success }) => { calls.push(`finish:${success}`); },
     },
     collectors: { gather: async () => { calls.push('collect'); return { prometheus: [], loki: [], kubernetes: {}, argo: {} }; } },
-    claude: {
-      model: 'pinned-model',
-      maxCostUsd: 0.1,
+    copilot: {
+      model: 'copilot-auto',
       diagnose: async () => {
-        calls.push('claude');
+        calls.push('copilot');
         return {
           diagnosis: { likelyCause: 'No target.', evidence: 'No metrics.', uncertainty: 'Unknown.', nextCommand: 'kubectl -n gada-stage get pods' },
-          usage: { input_tokens: 10, output_tokens: 5 },
-          actualCostUsd: 0.001,
         };
       },
     },
@@ -38,25 +34,25 @@ test('reserves cost before Claude and completes a read-only investigation', asyn
   });
 
   assert.deepEqual(result, { status: 'complete' });
-  assert.deepEqual(calls.slice(0, 6), ['claim', 'collect', 'audit:evidence_collected', 'reserve', 'claude', 'settle']);
+  assert.deepEqual(calls.slice(0, 5), ['claim', 'collect', 'audit:evidence_collected', 'reserve', 'copilot']);
   assert.equal(calls.includes('slack'), true);
   assert.equal(calls.includes('finish:true'), true);
 });
 
-test('does not call Claude when the daily cost budget cannot reserve a request', async () => {
-  let calledClaude = false;
+test('does not call Copilot when the daily request limit refuses a request', async () => {
+  let calledCopilot = false;
   const finished = [];
   await assert.rejects(() => investigate(alert, {
     store: {
       claim: async () => true,
-      reserveCost: async () => { throw new Error('Daily triage cost limit reached'); },
+      reserveModelRequest: async () => { throw new Error('Daily Copilot request limit reached'); },
       finish: async (_fingerprint, state) => finished.push(state),
     },
     collectors: { gather: async () => ({ prometheus: [], loki: [], kubernetes: {}, argo: {} }) },
-    claude: { maxCostUsd: 1, diagnose: async () => { calledClaude = true; } },
+    copilot: { diagnose: async () => { calledCopilot = true; } },
     slack: { postTriage: async () => {} },
     audit: () => {},
-  }), /cost limit reached/);
-  assert.equal(calledClaude, false);
+  }), /request limit reached/);
+  assert.equal(calledCopilot, false);
   assert.equal(finished[0].success, false);
 });
