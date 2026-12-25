@@ -5,9 +5,9 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
 class StateStore {
-  constructor(filePath, dailyCostCapUsd) {
+  constructor(filePath, maxDailyRequests) {
     this.filePath = filePath;
-    this.dailyCostCapUsd = dailyCostCapUsd;
+    this.maxDailyRequests = maxDailyRequests;
     this.queue = Promise.resolve();
   }
 
@@ -22,12 +22,10 @@ class StateStore {
       const state = JSON.parse(await fs.readFile(this.filePath, 'utf8'));
       if (!state || typeof state !== 'object'
         || typeof state.day !== 'string'
-        || !Number.isFinite(state.spentUsd)
-        || state.spentUsd < 0
-        || !Number.isFinite(state.reservedUsd)
-        || state.reservedUsd < 0
+        || !Number.isInteger(state.requestsToday)
+        || state.requestsToday < 0
         || !state.alerts || typeof state.alerts !== 'object' || Array.isArray(state.alerts)
-        || !state.reservations || typeof state.reservations !== 'object' || Array.isArray(state.reservations)) {
+      ) {
         throw new Error('state schema is invalid');
       }
       return state;
@@ -35,10 +33,8 @@ class StateStore {
       if (error.code === 'ENOENT') {
         return {
           day: new Date().toISOString().slice(0, 10),
-          spentUsd: 0,
-          reservedUsd: 0,
+          requestsToday: 0,
           alerts: {},
-          reservations: {},
         };
       }
       throw new Error('Triage state unavailable or invalid; refusing investigation');
@@ -62,9 +58,7 @@ class StateStore {
     const day = new Date(now).toISOString().slice(0, 10);
     if (state.day !== day) {
       state.day = day;
-      state.spentUsd = 0;
-      state.reservedUsd = 0;
-      state.reservations = {};
+      state.requestsToday = 0;
     }
   }
 
@@ -105,47 +99,19 @@ class StateStore {
     });
   }
 
-  reserveCost(maxCostUsd, now = Date.now()) {
+  reserveModelRequest(now = Date.now()) {
     return this.exclusive(async () => {
       const state = await this.read();
       await this.updateDay(state, now);
-      const amount = Number(maxCostUsd);
-      if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid cost reservation');
-      if (state.spentUsd + state.reservedUsd + amount > this.dailyCostCapUsd) {
-        throw new Error('Daily triage cost limit reached');
+      if (!Number.isInteger(this.maxDailyRequests) || this.maxDailyRequests < 1) {
+        throw new Error('Invalid daily Copilot request limit');
       }
-      const id = randomUUID();
-      state.reservations[id] = amount;
-      state.reservedUsd += amount;
+      if (state.requestsToday >= this.maxDailyRequests) {
+        throw new Error('Daily Copilot request limit reached');
+      }
+      state.requestsToday += 1;
       await this.write(state);
-      return id;
-    });
-  }
-
-  settleCost(id, actualCostUsd, now = Date.now()) {
-    return this.exclusive(async () => {
-      const state = await this.read();
-      await this.updateDay(state, now);
-      const reserved = state.reservations[id];
-      if (!Number.isFinite(reserved)) throw new Error('Cost reservation not found');
-      const actual = Number(actualCostUsd);
-      if (!Number.isFinite(actual) || actual < 0) throw new Error('Invalid actual model cost');
-      state.reservedUsd = Math.max(0, state.reservedUsd - reserved);
-      state.spentUsd += actual;
-      delete state.reservations[id];
-      await this.write(state);
-    });
-  }
-
-  releaseCost(id, now = Date.now()) {
-    return this.exclusive(async () => {
-      const state = await this.read();
-      await this.updateDay(state, now);
-      const reserved = state.reservations[id];
-      if (!Number.isFinite(reserved)) return;
-      state.reservedUsd = Math.max(0, state.reservedUsd - reserved);
-      delete state.reservations[id];
-      await this.write(state);
+      return state.requestsToday;
     });
   }
 }
