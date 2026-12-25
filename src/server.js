@@ -3,6 +3,7 @@
 process.env.COPILOT_TELEMETRY_DISABLED = 'true';
 
 const http = require('node:http');
+const { DEFAULT_ALLOWED_NAMESPACES } = require('./alerts');
 const { isAuthorized } = require('./auth');
 const { parseWebhook } = require('./alerts');
 const { loadConfig } = require('./config');
@@ -43,7 +44,14 @@ function respond(response, status, body) {
   response.end(serialized);
 }
 
-function createServer({ enabled, webhookToken, processor, port = 8080, audit = recordAudit }) {
+function createServer({
+  enabled,
+  webhookToken,
+  processor,
+  port = 8080,
+  audit = recordAudit,
+  allowedNamespaces = DEFAULT_ALLOWED_NAMESPACES,
+}) {
   let activeInvestigations = 0;
   const maxConcurrentInvestigations = 1;
   const server = http.createServer(async (request, response) => {
@@ -71,7 +79,7 @@ function createServer({ enabled, webhookToken, processor, port = 8080, audit = r
 
     try {
       const body = await readRequestBody(request);
-      const alerts = parseWebhook(body);
+      const alerts = parseWebhook(body, allowedNamespaces);
       if (alerts.length > 0 && activeInvestigations >= maxConcurrentInvestigations) {
         response.setHeader('retry-after', '30');
         return respond(response, 429, { error: 'investigation capacity reached' });
@@ -119,6 +127,7 @@ async function main() {
     enabled: config.enabled,
     webhookToken: config.webhookToken,
     port: config.port,
+    allowedNamespaces: config.allowedNamespaces,
     audit,
     processor: async (alert) => {
       if (!dependencies) throw new Error('Triage is disabled');

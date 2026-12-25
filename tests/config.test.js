@@ -37,7 +37,16 @@ test('requires Copilot, webhook, and Slack secrets when enabled', async (t) => {
   assert.equal(config.copilotGithubToken, 'copilot-secret');
   assert.equal(config.slackBotToken, 'slack-secret');
   assert.equal(config.maxDailyCopilotRequests, MAX_DAILY_COPILOT_REQUESTS);
+  assert.deepEqual([...config.allowedNamespaces], ['gada-stage']);
   assert.equal(config.copilotHome, '/tmp/triage-copilot');
+  assert.deepEqual([...((await loadConfig({
+    ...validEnv,
+    TRIAGE_ALLOWED_NAMESPACES: 'gada-stage,gada-preprod',
+  })).allowedNamespaces)], ['gada-stage', 'gada-preprod']);
+  await assert.rejects(() => loadConfig({
+    ...validEnv,
+    TRIAGE_ALLOWED_NAMESPACES: 'gada-stage,kube-system',
+  }), /TRIAGE_ALLOWED_NAMESPACES/);
   await assert.rejects(() => loadConfig({ ...validEnv, COPILOT_GITHUB_TOKEN_FILE: undefined }), /secret file path/);
   await assert.rejects(() => loadConfig({
     TRIAGE_ENABLED: 'true',

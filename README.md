@@ -18,7 +18,7 @@ This repository is an isolated local MVP branch. It is not deployed or connected
 
 ## Safety defaults
 
-The service is disabled unless `TRIAGE_ENABLED=true`. When enabled, it requires mounted webhook/Copilot/Slack credentials. Copilot runs with `mode: "empty"`, no tools, and no ambient logged-in identity. The durable UTC daily limit is five model requests; failed attempts count because the provider may already have processed them. Keep Copilot additional paid usage disabled in GitHub settings as a second billing guard. Budget state and the audit journal use the same persistent state volume.
+The service is disabled unless `TRIAGE_ENABLED=true`. When enabled, it requires mounted webhook/Copilot/Slack credentials. `TRIAGE_ALLOWED_NAMESPACES` defaults to `gada-stage`; widening it requires an explicit allowlist and matching RBAC. Copilot runs with `mode: "empty"`, no tools, and no ambient logged-in identity. The durable UTC daily limit is five model requests; failed attempts count because the provider may already have processed them. Keep Copilot additional paid usage disabled in GitHub settings as a second billing guard. Budget state and the audit journal use the same persistent state volume.
 
 Collectors use fixed PromQL/LogQL and Kubernetes/Argo API paths; Copilot receives no callable tools. The only model operation is evidence synthesis. The generated `nextCommand` is validated against a read-only Kubernetes command allowlist and is never executed by the service.
 

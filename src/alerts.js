@@ -1,6 +1,7 @@
 'use strict';
 
 const ALLOWED_NAMESPACES = new Set(['gada-stage', 'gada-preprod', 'gada-prod']);
+const DEFAULT_ALLOWED_NAMESPACES = new Set(['gada-stage']);
 const ALLOWED_ALERTS = new Set([
   'GadaTargetDown',
   'GadaHighErrorRate',
@@ -46,7 +47,7 @@ function safeText(value) {
     .slice(0, MAX_TEXT_LENGTH);
 }
 
-function validateAlert(alert) {
+function validateAlert(alert, allowedNamespaces) {
   if (!alert || typeof alert !== 'object' || Array.isArray(alert)) return null;
   const { labels, annotations } = alert;
   if (!labels || typeof labels !== 'object' || Array.isArray(labels)) return null;
@@ -56,7 +57,7 @@ function validateAlert(alert) {
   const namespace = labels.namespace
     || ENVIRONMENTS[labels.env]
     || (PRODUCTION_ONLY_ALERTS.has(name) ? 'gada-prod' : undefined);
-  if (!ALLOWED_ALERTS.has(name) || !ALLOWED_NAMESPACES.has(namespace)) return null;
+  if (!ALLOWED_ALERTS.has(name) || !allowedNamespaces.has(namespace)) return null;
 
   const severity = labels.severity;
   if (severity !== 'critical' && severity !== 'warning') return null;
@@ -72,14 +73,21 @@ function validateAlert(alert) {
   });
 }
 
-function parseWebhook(body) {
+function parseWebhook(body, allowedNamespaces = DEFAULT_ALLOWED_NAMESPACES) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw Object.assign(new TypeError('Webhook body must be an object'), { statusCode: 400 });
   }
   if (!Array.isArray(body.alerts) || body.alerts.length > MAX_ALERTS) {
     throw Object.assign(new TypeError(`Webhook must contain at most ${MAX_ALERTS} alerts`), { statusCode: 400 });
   }
-  return body.alerts.map(validateAlert).filter(Boolean);
+  return body.alerts.map((alert) => validateAlert(alert, allowedNamespaces)).filter(Boolean);
 }
 
-module.exports = { ALLOWED_ALERTS, ALLOWED_NAMESPACES, MAX_ALERTS, parseWebhook, safeText };
+module.exports = {
+  ALLOWED_ALERTS,
+  ALLOWED_NAMESPACES,
+  DEFAULT_ALLOWED_NAMESPACES,
+  MAX_ALERTS,
+  parseWebhook,
+  safeText,
+};

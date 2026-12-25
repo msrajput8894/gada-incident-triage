@@ -2,7 +2,7 @@
 
 const fs = require('node:fs/promises');
 const { hash, recordAudit } = require('./audit');
-const { ALLOWED_NAMESPACES } = require('./alerts');
+const { DEFAULT_ALLOWED_NAMESPACES } = require('./alerts');
 
 const MAX_RESPONSE_BYTES = 64_000;
 const MAX_LOG_PODS = 3;
@@ -12,10 +12,6 @@ const PROM_QUERIES = Object.freeze({
   httpErrors: (namespace) => `sum(rate(http_request_duration_seconds_count{namespace="${namespace}",status_code=~"5.."}[5m]))`,
   requestLatency: (namespace) => `histogram_quantile(0.95,sum by (le)(rate(http_request_duration_seconds_bucket{namespace="${namespace}"}[5m])))`,
 });
-
-function assertNamespace(namespace) {
-  if (!ALLOWED_NAMESPACES.has(namespace)) throw new TypeError('Namespace is not allowed');
-}
 
 async function readJson(response, maxBytes = MAX_RESPONSE_BYTES) {
   if (!response.ok) throw new Error(`Upstream returned HTTP ${response.status}`);
@@ -61,12 +57,17 @@ async function readText(response, maxBytes = 16_000) {
 function createCollectors({
   prometheusUrl,
   lokiUrl,
+  allowedNamespaces = DEFAULT_ALLOWED_NAMESPACES,
   kubernetesUrl = 'https://kubernetes.default.svc',
   serviceAccountTokenPath = '/var/run/secrets/kubernetes.io/serviceaccount/token',
   fetchImpl = fetch,
   audit = recordAudit,
   now = () => Date.now(),
 }) {
+  function assertNamespace(namespace) {
+    if (!allowedNamespaces.has(namespace)) throw new TypeError('Namespace is not allowed');
+  }
+
   async function tool(alert, toolName, target, operation) {
     const started = now();
     try {
