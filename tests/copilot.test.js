@@ -65,6 +65,7 @@ test('uses Copilot Auto with an empty tool set and deletes the session after dia
   const copilot = createCopilotClient({
     copilotGithubToken: 'credential',
     copilotHome: '/tmp/test-copilot',
+    egressProxyUrl: 'http://test-egress-proxy.egress-system.svc.cluster.local:3128',
     clientFactory: (options) => {
       clientOptions = options;
       return client;
@@ -81,6 +82,10 @@ test('uses Copilot Auto with an empty tool set and deletes the session after dia
   assert.equal(clientOptions.mode, 'empty');
   assert.equal(clientOptions.github.token, 'credential');
   assert.equal(clientOptions.github.useLoggedInUser, false);
+  assert.equal(clientOptions.network.scope, 'runtime');
+  assert.equal(await clientOptions.network.resolveProxy({ url: 'https://copilot.test' }),
+    'PROXY test-egress-proxy.egress-system.svc.cluster.local:3128');
+  await assert.rejects(() => clientOptions.network.resolveProxy({ url: 'http://copilot.example' }), /non-TLS/);
   const sessionOptions = calls.find((call) => Array.isArray(call) && call[0] === 'session')[1];
   assert.equal(sessionOptions.model, 'auto');
   assert.deepEqual(sessionOptions.tools.availableTools, []);
@@ -108,6 +113,7 @@ test('does not create a session when quota is exhausted', async () => {
   const copilot = createCopilotClient({
     copilotGithubToken: 'credential',
     copilotHome: '/tmp/test-copilot',
+    egressProxyUrl: 'http://test-egress-proxy.egress-system.svc.cluster.local:3128',
     clientFactory: () => client,
   });
   await copilot.start();

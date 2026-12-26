@@ -26,6 +26,7 @@ test('requires Copilot, webhook, and Slack secrets when enabled', async (t) => {
   const validEnv = {
     TRIAGE_ENABLED: 'true',
     PORT: '8080',
+    TRIAGE_EGRESS_PROXY_URL: 'http://triage-egress-proxy.egress-system.svc.cluster.local:3128',
     SLACK_CHANNEL_ID: 'C12345678',
     WEBHOOK_TOKEN_FILE: webhook,
     COPILOT_GITHUB_TOKEN_FILE: copilot,
@@ -38,6 +39,7 @@ test('requires Copilot, webhook, and Slack secrets when enabled', async (t) => {
   assert.equal(config.slackBotToken, 'slack-secret');
   assert.equal(config.maxDailyCopilotRequests, MAX_DAILY_COPILOT_REQUESTS);
   assert.deepEqual([...config.allowedNamespaces], ['gada-stage']);
+  assert.equal(config.egressProxyUrl, 'http://triage-egress-proxy.egress-system.svc.cluster.local:3128');
   assert.equal(config.copilotHome, '/tmp/triage-copilot');
   assert.deepEqual([...((await loadConfig({
     ...validEnv,
@@ -47,9 +49,14 @@ test('requires Copilot, webhook, and Slack secrets when enabled', async (t) => {
     ...validEnv,
     TRIAGE_ALLOWED_NAMESPACES: 'gada-stage,kube-system',
   }), /TRIAGE_ALLOWED_NAMESPACES/);
+  await assert.rejects(() => loadConfig({
+    ...validEnv,
+    TRIAGE_EGRESS_PROXY_URL: 'https://proxy.example:3128',
+  }), /internal HTTP service/);
   await assert.rejects(() => loadConfig({ ...validEnv, COPILOT_GITHUB_TOKEN_FILE: undefined }), /secret file path/);
   await assert.rejects(() => loadConfig({
     TRIAGE_ENABLED: 'true',
+    TRIAGE_EGRESS_PROXY_URL: 'http://triage-egress-proxy.egress-system.svc.cluster.local:3128',
     SLACK_CHANNEL_ID: 'C12345678',
   }), /secret file path/);
 });

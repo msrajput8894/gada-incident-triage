@@ -39,7 +39,7 @@ This avoids giving the model a tool loop: a malicious log line can influence a p
 - ClusterIP only; no Ingress, host networking, hostPath, privileged mode, or extra Linux capabilities.
 - Read-only root filesystem, non-root UID, seccomp `RuntimeDefault`, resource requests/limits, bounded request timeouts, one replica, and no HPA until durable rate/cost coordination exists.
 - Default-deny ingress/egress. Allow only Alertmanager to the webhook port and the required in-cluster read APIs.
-- Do not enable external Copilot or Slack traffic through unrestricted `0.0.0.0/0:443`. Before deployment, provide an egress proxy or equivalent domain-restricted egress controls for the exact Copilot runtime/API and Slack hosts verified for this SDK version.
+- Do not enable external Copilot or Slack traffic through unrestricted `0.0.0.0/0:443`. Route both the Copilot runtime and Slack API client through the in-cluster CONNECT proxy with no direct fallback. The proxy currently permits only `api.githubcopilot.com`, `api.github.com`, and `slack.com`, and denies private/reserved destination IPs after DNS resolution. Verify the first staged model request against the supported SDK/runtime behavior; add a host only after confirming its purpose.
 - Mount an ephemeral writable volume at `/tmp` for Copilot runtime state; do not persist prompts, evidence, or SDK session data beyond the pod lifetime.
 - Health endpoints disclose no configuration, credentials, resource data, or model output.
 

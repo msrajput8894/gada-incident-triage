@@ -108,6 +108,7 @@ async function main() {
     ? createCopilotClient({
       copilotGithubToken: config.copilotGithubToken,
       copilotHome: config.copilotHome,
+      egressProxyUrl: config.egressProxyUrl,
     })
     : undefined;
   if (copilot) await copilot.start();
@@ -119,6 +120,7 @@ async function main() {
       slack: createSlackClient({
         token: config.slackBotToken,
         channel: config.slackChannel,
+        egressProxyUrl: config.egressProxyUrl,
         audit,
       }),
     }
@@ -153,6 +155,13 @@ async function main() {
       } catch (shutdownError) {
         const errorName = shutdownError instanceof Error ? shutdownError.name : 'UnknownError';
         process.stderr.write(`${JSON.stringify({ event: 'copilot_shutdown_failed', error: errorName })}\n`);
+        process.exitCode = 1;
+      }
+      try {
+        await dependencies?.slack.close();
+      } catch (shutdownError) {
+        const errorName = shutdownError instanceof Error ? shutdownError.name : 'UnknownError';
+        process.stderr.write(`${JSON.stringify({ event: 'slack_proxy_shutdown_failed', error: errorName })}\n`);
         process.exitCode = 1;
       }
     });
