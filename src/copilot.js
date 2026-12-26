@@ -32,10 +32,29 @@ function assertIncludedQuota(result) {
   if (!hasRemainingQuota) throw new Error('Copilot included quota is exhausted');
 }
 
-function createCopilotClient({ copilotGithubToken, copilotHome, clientFactory = (options) => new CopilotClient(options) }) {
+function createCopilotClient({
+  copilotGithubToken,
+  copilotHome,
+  egressProxyUrl,
+  clientFactory = (options) => new CopilotClient(options),
+}) {
+  const proxy = new URL(egressProxyUrl);
+  if (proxy.protocol !== 'http:' || !proxy.port || !proxy.hostname.endsWith('.svc.cluster.local')) {
+    throw new Error('Copilot egress proxy must be an internal HTTP service');
+  }
   const client = clientFactory({
     mode: 'empty',
     runtime: RuntimeConnection.forDefault({ baseDirectory: copilotHome }),
+    network: {
+      scope: 'runtime',
+      resolveProxy: async (request) => {
+        const target = new URL(request.url);
+        if (target.protocol !== 'https:' && target.protocol !== 'wss:') {
+          throw new Error('Copilot runtime attempted a non-TLS network request');
+        }
+        return `PROXY ${proxy.host}`;
+      },
+    },
     github: {
       token: copilotGithubToken,
       useLoggedInUser: false,

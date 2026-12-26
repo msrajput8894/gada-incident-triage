@@ -2,6 +2,7 @@
 
 const { redactText } = require('./evidence');
 const { recordAudit } = require('./audit');
+const { fetch: undiciFetch, ProxyAgent } = require('undici');
 
 const SLACK_POST_URL = 'https://slack.com/api/chat.postMessage';
 const MAX_SLACK_RESPONSE_BYTES = 16_000;
@@ -28,8 +29,8 @@ async function readJsonLimited(response) {
   }
 }
 
-async function postMessage({ token, channel, text, threadTs, fetchImpl = fetch }) {
-  const response = await fetchImpl(SLACK_POST_URL, {
+async function postMessage({ token, channel, text, threadTs, fetchImpl = undiciFetch, dispatcher }) {
+  const requestOptions = {
     method: 'POST',
     headers: {
       authorization: `Bearer ${token}`,
@@ -44,6 +45,10 @@ async function postMessage({ token, channel, text, threadTs, fetchImpl = fetch }
       unfurl_media: false,
     }),
     signal: AbortSignal.timeout(10_000),
+  };
+  if (dispatcher) requestOptions.dispatcher = dispatcher;
+  const response = await fetchImpl(SLACK_POST_URL, {
+    ...requestOptions,
   });
   if (!response.ok) throw new Error(`Slack API returned HTTP ${response.status}`);
   const result = await readJsonLimited(response);
@@ -51,11 +56,19 @@ async function postMessage({ token, channel, text, threadTs, fetchImpl = fetch }
   return result.ts;
 }
 
-function createSlackClient({ token, channel, fetchImpl = fetch, audit = recordAudit }) {
+function createSlackClient({
+  token,
+  channel,
+  egressProxyUrl,
+  fetchImpl = undiciFetch,
+  audit = recordAudit,
+}) {
+  const dispatcher = egressProxyUrl ? new ProxyAgent(egressProxyUrl) : undefined;
+
   async function auditedPost(alert, messageType, text, threadTs) {
     const started = Date.now();
     try {
-      const ts = await postMessage({ token, channel, text, threadTs, fetchImpl });
+      const ts = await postMessage({ token, channel, text, threadTs, fetchImpl, dispatcher });
       audit('slack_post', {
         fingerprint: alert.fingerprint,
         namespace: alert.namespace,
@@ -96,6 +109,9 @@ function createSlackClient({ token, channel, fetchImpl = fetch, audit = recordAu
       ].join('\n');
       await auditedPost(alert, 'diagnosis_thread', reply, threadTs);
       return threadTs;
+    },
+    async close() {
+      await dispatcher?.close();
     },
   };
 }

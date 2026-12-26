@@ -90,3 +90,33 @@ test('audits Slack failures without logging the response body', async () => {
   assert.equal(audits[0].status, 'error');
   assert.equal(JSON.stringify(audits).includes('invalid_auth'), false);
 });
+
+test('routes Slack API requests through the configured egress proxy', async (t) => {
+  let dispatcher;
+  const slack = createSlackClient({
+    token: 'token',
+    channel: 'C12345678',
+    egressProxyUrl: 'http://triage-egress-proxy.egress-system.svc.cluster.local:3128',
+    audit: () => {},
+    fetchImpl: async (_url, options) => {
+      dispatcher = options.dispatcher;
+      return Response.json({ ok: true, ts: '123.456' });
+    },
+  });
+  t.after(() => slack.close());
+
+  await slack.postTriage({
+    fingerprint: 'f'.repeat(40),
+    name: 'GadaTargetDown',
+    namespace: 'gada-stage',
+    severity: 'critical',
+    summary: '',
+  }, {
+    likelyCause: '',
+    evidence: '',
+    uncertainty: '',
+    nextCommand: 'kubectl -n gada-stage get pods',
+  });
+
+  assert.equal(dispatcher.constructor.name, 'ProxyAgent');
+});

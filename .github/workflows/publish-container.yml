@@ -8,6 +8,7 @@ on:
       - package.json
       - package-lock.json
       - src/**
+      - proxy/**
       - .github/workflows/publish-container.yml
   workflow_dispatch:
 
@@ -31,9 +32,14 @@ jobs:
         with:
           node-version: 22.12.0
           cache: npm
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version: 1.27.5
       - run: npm ci
       - run: npm test
       - run: npm run lint
+      - run: go test ./...
+        working-directory: proxy
   publish:
     runs-on: ubuntu-latest
     needs: verify
@@ -59,7 +65,15 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+      - name: Build and push egress proxy
+        id: proxy
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./proxy
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ github.repository }}-egress-proxy:${{ github.sha }}
       - name: Record immutable image reference
-        env:
-          DIGEST: ${{ steps.image.outputs.digest }}
-        run: echo "ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "ghcr.io/${GITHUB_REPOSITORY}@${{ steps.image.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "ghcr.io/${GITHUB_REPOSITORY}-egress-proxy@${{ steps.proxy.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
