@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const { ALLOWED_NAMESPACES, DEFAULT_ALLOWED_NAMESPACES } = require('./alerts');
 
 const MAX_DAILY_COPILOT_REQUESTS = 5;
 
@@ -11,10 +12,21 @@ async function secret(path) {
   return value;
 }
 
+function configuredNamespaces(value) {
+  if (value === undefined) return new Set(DEFAULT_ALLOWED_NAMESPACES);
+  const names = value.split(',').map((name) => name.trim());
+  const namespaces = new Set(names);
+  if (names.some((name) => !name || !ALLOWED_NAMESPACES.has(name)) || namespaces.size !== names.length) {
+    throw new Error('TRIAGE_ALLOWED_NAMESPACES must contain unique allowlisted namespace names');
+  }
+  return namespaces;
+}
+
 async function loadConfig(env = process.env) {
   if (env.TRIAGE_ENABLED !== 'true') return { enabled: false, port: Number(env.PORT || 8080) };
   const port = Number(env.PORT || 8080);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('PORT must be a valid TCP port');
+  const allowedNamespaces = configuredNamespaces(env.TRIAGE_ALLOWED_NAMESPACES);
   const slackChannel = env.SLACK_CHANNEL_ID;
   if (!slackChannel || !/^[A-Z0-9]{8,32}$/.test(slackChannel)) {
     throw new Error('SLACK_CHANNEL_ID must be a Slack channel ID');
@@ -23,6 +35,7 @@ async function loadConfig(env = process.env) {
     enabled: true,
     port,
     maxDailyCopilotRequests: MAX_DAILY_COPILOT_REQUESTS,
+    allowedNamespaces,
     slackChannel,
     prometheusUrl: 'http://prometheus-operated.monitoring.svc:9090',
     lokiUrl: 'http://loki.monitoring.svc.cluster.local:3100',
@@ -38,6 +51,7 @@ async function loadConfig(env = process.env) {
 
 module.exports = {
   MAX_DAILY_COPILOT_REQUESTS,
+  configuredNamespaces,
   loadConfig,
   secret,
 };

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseWebhook } = require('../src/alerts');
+const { ALLOWED_NAMESPACES, parseWebhook } = require('../src/alerts');
 
 const alert = {
   status: 'firing',
@@ -49,7 +49,7 @@ test('maps only known environment labels and fixed production SLO alerts to name
       ...alert,
       labels: { alertname: 'GadaSyntheticStepSlow', env: 'preprod', severity: 'warning' },
     }],
-  });
+  }, ALLOWED_NAMESPACES);
   assert.equal(synthetic.namespace, 'gada-preprod');
 
   const [slo] = parseWebhook({
@@ -57,8 +57,17 @@ test('maps only known environment labels and fixed production SLO alerts to name
       ...alert,
       labels: { alertname: 'GadaSLOFastBurn', severity: 'critical' },
     }],
-  });
+  }, ALLOWED_NAMESPACES);
   assert.equal(slo.namespace, 'gada-prod');
+});
+
+test('defaults to stage-only and permits other environments only when explicitly allowed', () => {
+  const preprodAlert = {
+    ...alert,
+    labels: { ...alert.labels, namespace: 'gada-preprod' },
+  };
+  assert.deepEqual(parseWebhook({ alerts: [preprodAlert] }), []);
+  assert.equal(parseWebhook({ alerts: [preprodAlert] }, ALLOWED_NAMESPACES)[0].namespace, 'gada-preprod');
 });
 
 test('rejects excessive webhook batches and malformed bodies', () => {
