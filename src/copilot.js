@@ -7,6 +7,17 @@ const MAX_PROMPT_BYTES = 32_000;
 const MAX_RESPONSE_BYTES = 16_000;
 const RESPONSE_TIMEOUT_MS = 60_000;
 const QUOTA_NAMES = /chat|completion|premium|credit|agent/i;
+const COPILOT_ERROR_TYPES = new Set([
+  'authentication',
+  'authorization',
+  'capacity',
+  'context_limit',
+  'policy',
+  'query',
+  'quota',
+  'rate_limit',
+  'session_limits',
+]);
 
 function assertIncludedQuota(result) {
   const snapshots = Object.entries(result?.quotaSnapshots || {})
@@ -39,6 +50,14 @@ async function copilotStep(stage, operation) {
     const failure = new Error('Copilot operation failed');
     failure.name = error instanceof Error ? error.name : 'Error';
     failure.triageStage = `copilot_${stage}`;
+    const data = error instanceof Error && error.data && typeof error.data === 'object'
+      ? error.data
+      : {};
+    failure.triageErrorType = COPILOT_ERROR_TYPES.has(data.errorType) ? data.errorType : 'unknown';
+    const statusCode = data.statusCode ?? (error instanceof Error ? error.statusCode : undefined);
+    if (Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599) {
+      failure.triageHttpStatus = statusCode;
+    }
     throw failure;
   }
 }
