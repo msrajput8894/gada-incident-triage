@@ -10,6 +10,7 @@ async function investigate(alert, { store, collectors, copilot, slack, audit = r
     return { status: 'skipped' };
   }
 
+  let stage = 'evidence_collection';
   try {
     const collected = await collectors.gather(alert);
     const bounded = boundEvidence({
@@ -25,8 +26,11 @@ async function investigate(alert, { store, collectors, copilot, slack, audit = r
       truncated: bounded.truncated,
     });
 
+    stage = 'request_reservation';
     const dailyRequestNumber = await store.reserveModelRequest();
+    stage = 'copilot_diagnosis';
     const result = await copilot.diagnose(alert, bounded.evidence);
+    stage = 'slack_post';
     const slackTs = await slack.postTriage(alert, result.diagnosis);
     await store.finish(alert.fingerprint, { success: true });
     audit('investigation_complete', {
@@ -42,6 +46,7 @@ async function investigate(alert, { store, collectors, copilot, slack, audit = r
     audit('investigation_failed', {
       fingerprint: alert.fingerprint,
       namespace: alert.namespace,
+      stage: typeof error?.triageStage === 'string' ? error.triageStage : stage,
       error: error.name,
     });
     throw error;
