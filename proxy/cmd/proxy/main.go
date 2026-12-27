@@ -18,9 +18,10 @@ import (
 )
 
 var allowedHosts = map[string]struct{}{
-	"api.github.com":        {},
-	"api.githubcopilot.com": {},
-	"slack.com":             {},
+	"api.github.com":                   {},
+	"api.githubcopilot.com":            {},
+	"api.individual.githubcopilot.com": {},
+	"slack.com":                        {},
 }
 
 const maxActiveTunnels = 32
