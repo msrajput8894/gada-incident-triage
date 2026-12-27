@@ -61,6 +61,12 @@ async function investigate(alert, { store, collectors, copilot, slack, audit = r
     if (typeof error?.triageProviderErrorCode === 'string') {
       failure.copilotProviderErrorCode = error.triageProviderErrorCode;
     }
+    if (typeof error?.triageProviderErrorType === 'string') {
+      failure.copilotProviderErrorType = error.triageProviderErrorType;
+    }
+    if (typeof error?.triageErrorHint === 'string') {
+      failure.copilotErrorHint = error.triageErrorHint;
+    }
     if (Number.isInteger(error?.triageRetryAfterSeconds)) {
       failure.copilotRetryAfterSeconds = error.triageRetryAfterSeconds;
     }
