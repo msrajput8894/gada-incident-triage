@@ -132,7 +132,15 @@ test('reports only a safe stage when the Copilot model request fails', async () 
     stop: async () => [],
     createSession: async () => ({
       sessionId: 'session-id',
-      sendAndWait: async () => { throw new Error('sensitive provider response'); },
+      sendAndWait: async () => {
+        const error = new Error('sensitive provider response');
+        error.data = {
+          errorType: 'rate_limit',
+          statusCode: 429,
+          message: 'sensitive provider response',
+        };
+        throw error;
+      },
     }),
     deleteSession: async () => {},
   };
@@ -147,6 +155,8 @@ test('reports only a safe stage when the Copilot model request fails', async () 
   await assert.rejects(
     () => copilot.diagnose({ namespace: 'gada-stage' }, 'evidence'),
     (error) => error.triageStage === 'copilot_model_request'
+      && error.triageErrorType === 'rate_limit'
+      && error.triageHttpStatus === 429
       && error.message === 'Copilot operation failed',
   );
 });

@@ -43,12 +43,19 @@ async function investigate(alert, { store, collectors, copilot, slack, audit = r
     return { status: 'complete' };
   } catch (error) {
     await store.finish(alert.fingerprint, { success: false });
-    audit('investigation_failed', {
+    const failure = {
       fingerprint: alert.fingerprint,
       namespace: alert.namespace,
       stage: typeof error?.triageStage === 'string' ? error.triageStage : stage,
       error: error.name,
-    });
+    };
+    if (typeof error?.triageErrorType === 'string') {
+      failure.copilotErrorType = error.triageErrorType;
+    }
+    if (Number.isInteger(error?.triageHttpStatus)) {
+      failure.copilotHttpStatus = error.triageHttpStatus;
+    }
+    audit('investigation_failed', failure);
     throw error;
   }
 }
