@@ -43,6 +43,12 @@ function assertIncludedQuota(result) {
   if (!hasRemainingQuota) throw new Error('Copilot included quota is exhausted');
 }
 
+function safeErrorCode(value) {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.toLowerCase();
+  return /^[a-z0-9][a-z0-9_.-]{0,63}$/.test(normalized) ? normalized : undefined;
+}
+
 async function copilotStep(stage, operation) {
   try {
     return await operation();
@@ -57,6 +63,13 @@ async function copilotStep(stage, operation) {
     const statusCode = data.statusCode ?? (error instanceof Error ? error.statusCode : undefined);
     if (Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599) {
       failure.triageHttpStatus = statusCode;
+    }
+    const errorCode = safeErrorCode(data.errorCode);
+    if (errorCode) failure.triageErrorCode = errorCode;
+    const providerErrorCode = safeErrorCode(data.providerErrorCode);
+    if (providerErrorCode) failure.triageProviderErrorCode = providerErrorCode;
+    if (Number.isInteger(data.retryAfterSeconds) && data.retryAfterSeconds >= 0 && data.retryAfterSeconds <= 3_600) {
+      failure.triageRetryAfterSeconds = data.retryAfterSeconds;
     }
     throw failure;
   }

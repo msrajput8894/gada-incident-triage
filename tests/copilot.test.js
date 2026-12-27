@@ -136,7 +136,10 @@ test('reports only a safe stage when the Copilot model request fails', async () 
         const error = new Error('sensitive provider response');
         error.data = {
           errorType: 'rate_limit',
+          errorCode: 'User_Model_Rate_Limited',
+          providerErrorCode: 'invalid_request_error',
           statusCode: 429,
+          retryAfterSeconds: 30,
           message: 'sensitive provider response',
         };
         throw error;
@@ -157,6 +160,44 @@ test('reports only a safe stage when the Copilot model request fails', async () 
     (error) => error.triageStage === 'copilot_model_request'
       && error.triageErrorType === 'rate_limit'
       && error.triageHttpStatus === 429
+      && error.triageErrorCode === 'user_model_rate_limited'
+      && error.triageProviderErrorCode === 'invalid_request_error'
+      && error.triageRetryAfterSeconds === 30
       && error.message === 'Copilot operation failed',
+  );
+});
+
+test('omits malformed Copilot error codes from diagnostics', async () => {
+  const client = {
+    rpc: { account: { getQuota: async () => availableQuota } },
+    start: async () => {},
+    stop: async () => [],
+    createSession: async () => ({
+      sessionId: 'session-id',
+      sendAndWait: async () => {
+        const error = new Error('sensitive provider response');
+        error.data = {
+          errorType: 'query',
+          errorCode: 'Bearer sensitive provider response',
+          providerErrorCode: 'api key=sensitive',
+        };
+        throw error;
+      },
+    }),
+    deleteSession: async () => {},
+  };
+  const copilot = createCopilotClient({
+    copilotGithubToken: 'credential',
+    copilotHome: '/tmp/test-copilot',
+    egressProxyUrl: 'http://test-egress-proxy.egress-system.svc.cluster.local:3128',
+    clientFactory: () => client,
+  });
+  await copilot.start();
+
+  await assert.rejects(
+    () => copilot.diagnose({ namespace: 'gada-stage' }, 'evidence'),
+    (error) => error.triageErrorType === 'query'
+      && error.triageErrorCode === undefined
+      && error.triageProviderErrorCode === undefined,
   );
 });

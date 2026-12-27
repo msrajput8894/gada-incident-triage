@@ -63,6 +63,9 @@ test('audits the failure stage without exposing error details', async () => {
   internalError.triageStage = 'copilot_model_request';
   internalError.triageErrorType = 'rate_limit';
   internalError.triageHttpStatus = 429;
+  internalError.triageErrorCode = 'user_model_rate_limited';
+  internalError.triageProviderErrorCode = 'invalid_request_error';
+  internalError.triageRetryAfterSeconds = 30;
 
   await assert.rejects(() => investigate(alert, {
     store: {
@@ -82,5 +85,8 @@ test('audits the failure stage without exposing error details', async () => {
   assert.equal(failureRecord.error, 'Error');
   assert.equal(failureRecord.copilotErrorType, 'rate_limit');
   assert.equal(failureRecord.copilotHttpStatus, 429);
+  assert.equal(failureRecord.copilotErrorCode, 'user_model_rate_limited');
+  assert.equal(failureRecord.copilotProviderErrorCode, 'invalid_request_error');
+  assert.equal(failureRecord.copilotRetryAfterSeconds, 30);
   assert.equal(JSON.stringify(failureRecord).includes('sensitive provider response'), false);
 });
