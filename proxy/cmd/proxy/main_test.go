@@ -36,6 +36,7 @@ func TestProxyRejectsNonConnectAndUnlistedHosts(t *testing.T) {
 	for _, request := range []*http.Request{
 		httptest.NewRequest(http.MethodGet, "http://api.githubcopilot.com/", nil),
 		httptest.NewRequest(http.MethodConnect, "http://unlisted.example:443", nil),
+		httptest.NewRequest(http.MethodConnect, "http://api.business.githubcopilot.com:443", nil),
 		httptest.NewRequest(http.MethodConnect, "http://api.githubcopilot.com:80", nil),
 	} {
 		response := httptest.NewRecorder()
@@ -65,50 +66,54 @@ func TestProxyRejectsPrivateDNSAnswers(t *testing.T) {
 }
 
 func TestProxyTunnelsApprovedConnect(t *testing.T) {
-	targetSide, echoSide := net.Pipe()
-	defer targetSide.Close()
-	defer echoSide.Close()
+	for _, host := range []string{"api.githubcopilot.com", "api.individual.githubcopilot.com"} {
+		t.Run(host, func(t *testing.T) {
+			targetSide, echoSide := net.Pipe()
+			defer targetSide.Close()
+			defer echoSide.Close()
 
-	handler := newProxyHandler(
-		testResolver{addresses: []netip.Addr{netip.MustParseAddr("1.1.1.1")}},
-		testDialer{conn: targetSide},
-		func(string, ...any) {},
-	)
-	server := httptest.NewServer(handler)
-	defer server.Close()
+			handler := newProxyHandler(
+				testResolver{addresses: []netip.Addr{netip.MustParseAddr("1.1.1.1")}},
+				testDialer{conn: targetSide},
+				func(string, ...any) {},
+			)
+			server := httptest.NewServer(handler)
+			defer server.Close()
 
-	go func() {
-		data := make([]byte, 4)
-		if _, err := io.ReadFull(echoSide, data); err == nil {
-			_, _ = echoSide.Write(data)
-		}
-	}()
+			go func() {
+				data := make([]byte, 4)
+				if _, err := io.ReadFull(echoSide, data); err == nil {
+					_, _ = echoSide.Write(data)
+				}
+			}()
 
-	client, err := net.Dial("tcp", strings.TrimPrefix(server.URL, "http://"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	if _, err := io.WriteString(client, "CONNECT api.githubcopilot.com:443 HTTP/1.1\r\nHost: api.githubcopilot.com:443\r\n\r\n"); err != nil {
-		t.Fatal(err)
-	}
-	reader := bufio.NewReader(client)
-	response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodConnect})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 tunnel, got %d", response.StatusCode)
-	}
-	if _, err := io.WriteString(client, "ping"); err != nil {
-		t.Fatal(err)
-	}
-	result := make([]byte, 4)
-	if _, err := io.ReadFull(reader, result); err != nil {
-		t.Fatal(err)
-	}
-	if string(result) != "ping" {
-		t.Fatalf("expected tunnel to echo ping, got %q", result)
+			client, err := net.Dial("tcp", strings.TrimPrefix(server.URL, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			if _, err := io.WriteString(client, "CONNECT "+host+":443 HTTP/1.1\r\nHost: "+host+":443\r\n\r\n"); err != nil {
+				t.Fatal(err)
+			}
+			reader := bufio.NewReader(client)
+			response, err := http.ReadResponse(reader, &http.Request{Method: http.MethodConnect})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("expected 200 tunnel, got %d", response.StatusCode)
+			}
+			if _, err := io.WriteString(client, "ping"); err != nil {
+				t.Fatal(err)
+			}
+			result := make([]byte, 4)
+			if _, err := io.ReadFull(reader, result); err != nil {
+				t.Fatal(err)
+			}
+			if string(result) != "ping" {
+				t.Fatalf("expected tunnel to echo ping, got %q", result)
+			}
+		})
 	}
 }
 
