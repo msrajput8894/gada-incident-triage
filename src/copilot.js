@@ -32,6 +32,17 @@ function assertIncludedQuota(result) {
   if (!hasRemainingQuota) throw new Error('Copilot included quota is exhausted');
 }
 
+async function copilotStep(stage, operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    const failure = new Error('Copilot operation failed');
+    failure.name = error instanceof Error ? error.name : 'Error';
+    failure.triageStage = `copilot_${stage}`;
+    throw failure;
+  }
+}
+
 function createCopilotClient({
   copilotGithubToken,
   copilotHome,
@@ -76,28 +87,44 @@ function createCopilotClient({
     },
     async diagnose(alert, evidence) {
       if (!started) throw new Error('Copilot client is not started');
-      assertIncludedQuota(await client.rpc.account.getQuota({ gitHubToken: copilotGithubToken }));
+      const quota = await copilotStep(
+        'quota_request',
+        () => client.rpc.account.getQuota({ gitHubToken: copilotGithubToken }),
+      );
+      await copilotStep('quota_validation', () => assertIncludedQuota(quota));
 
       const prompt = JSON.stringify({ alert, evidence });
-      if (Buffer.byteLength(prompt, 'utf8') > MAX_PROMPT_BYTES) {
-        throw new Error('Copilot prompt exceeds size limit');
-      }
+      await copilotStep('prompt_validation', async () => {
+        if (Buffer.byteLength(prompt, 'utf8') > MAX_PROMPT_BYTES) {
+          throw new Error('Copilot prompt exceeds size limit');
+        }
+      });
 
-      const session = await client.createSession({
+      const session = await copilotStep('session_creation', () => client.createSession({
         model: 'auto',
         systemMessage: { mode: 'replace', content: SYSTEM_PROMPT },
         tools: { availableTools: [] },
         github: { telemetryEnabled: false },
-      });
+      }));
       try {
-        const response = await session.sendAndWait({ prompt }, RESPONSE_TIMEOUT_MS);
-        const content = response?.data?.content;
-        if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > MAX_RESPONSE_BYTES) {
-          throw new Error('Copilot response is missing or exceeds size limit');
-        }
-        return { diagnosis: parseDiagnosis(content, alert.namespace) };
+        const response = await copilotStep(
+          'model_request',
+          () => session.sendAndWait({ prompt }, RESPONSE_TIMEOUT_MS),
+        );
+        const content = await copilotStep('response_validation', async () => {
+          const value = response?.data?.content;
+          if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAX_RESPONSE_BYTES) {
+            throw new Error('Copilot response is missing or exceeds size limit');
+          }
+          return value;
+        });
+        const diagnosis = await copilotStep(
+          'diagnosis_validation',
+          async () => parseDiagnosis(content, alert.namespace),
+        );
+        return { diagnosis };
       } finally {
-        await client.deleteSession(session.sessionId);
+        await copilotStep('session_cleanup', () => client.deleteSession(session.sessionId));
       }
     },
   };

@@ -117,9 +117,36 @@ test('does not create a session when quota is exhausted', async () => {
     clientFactory: () => client,
   });
   await copilot.start();
-  await assert.rejects(() => copilot.diagnose(
-    { namespace: 'gada-stage' },
-    'evidence',
-  ), /exhausted/);
+  await assert.rejects(
+    () => copilot.diagnose({ namespace: 'gada-stage' }, 'evidence'),
+    (error) => error.message === 'Copilot operation failed'
+      && error.triageStage === 'copilot_quota_validation',
+  );
   assert.equal(sessions, 0);
+});
+
+test('reports only a safe stage when the Copilot model request fails', async () => {
+  const client = {
+    rpc: { account: { getQuota: async () => availableQuota } },
+    start: async () => {},
+    stop: async () => [],
+    createSession: async () => ({
+      sessionId: 'session-id',
+      sendAndWait: async () => { throw new Error('sensitive provider response'); },
+    }),
+    deleteSession: async () => {},
+  };
+  const copilot = createCopilotClient({
+    copilotGithubToken: 'credential',
+    copilotHome: '/tmp/test-copilot',
+    egressProxyUrl: 'http://test-egress-proxy.egress-system.svc.cluster.local:3128',
+    clientFactory: () => client,
+  });
+  await copilot.start();
+
+  await assert.rejects(
+    () => copilot.diagnose({ namespace: 'gada-stage' }, 'evidence'),
+    (error) => error.triageStage === 'copilot_model_request'
+      && error.message === 'Copilot operation failed',
+  );
 });

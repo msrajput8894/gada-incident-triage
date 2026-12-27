@@ -56,3 +56,27 @@ test('does not call Copilot when the daily request limit refuses a request', asy
   assert.equal(calledCopilot, false);
   assert.equal(finished[0].success, false);
 });
+
+test('audits the failure stage without exposing error details', async () => {
+  let failureRecord;
+  const internalError = new Error('sensitive provider response');
+  internalError.triageStage = 'copilot_model_request';
+
+  await assert.rejects(() => investigate(alert, {
+    store: {
+      claim: async () => true,
+      reserveModelRequest: async () => 1,
+      finish: async () => {},
+    },
+    collectors: { gather: async () => ({ prometheus: [], loki: [], kubernetes: {}, argo: {} }) },
+    copilot: { diagnose: async () => { throw internalError; } },
+    slack: { postTriage: async () => {} },
+    audit: (event, fields) => {
+      if (event === 'investigation_failed') failureRecord = fields;
+    },
+  }), /sensitive provider response/);
+
+  assert.equal(failureRecord.stage, 'copilot_model_request');
+  assert.equal(failureRecord.error, 'Error');
+  assert.equal(JSON.stringify(failureRecord).includes('sensitive provider response'), false);
+});
