@@ -49,6 +49,23 @@ function safeErrorCode(value) {
   return /^[a-z0-9][a-z0-9_.-]{0,63}$/.test(normalized) ? normalized : undefined;
 }
 
+function safeErrorHint(value) {
+  if (typeof value !== 'string') return undefined;
+  const message = value.slice(0, 2_000).toLowerCase();
+  if (/rate.?limit|too many requests/.test(message)) return 'rate_limit';
+  if (/quota|usage limit|credits? exhausted/.test(message)) return 'quota';
+  if (/unauthori[sz]ed|authentication|credential/.test(message)) return 'authentication';
+  if (/forbidden|not authorized|permission denied/.test(message)) return 'authorization';
+  if (/model.{0,50}(unavailable|unsupported|not found)|(?:unavailable|unsupported).{0,50}model/.test(message)) {
+    return 'model_unavailable';
+  }
+  if (/invalid.{0,30}(request|prompt|parameter)|bad request/.test(message)) return 'invalid_request';
+  if (/policy|blocked/.test(message)) return 'policy';
+  if (/capacity|overloaded|temporarily unavailable/.test(message)) return 'capacity';
+  if (/timed out|timeout/.test(message)) return 'timeout';
+  return undefined;
+}
+
 async function copilotStep(stage, operation) {
   try {
     return await operation();
@@ -68,6 +85,10 @@ async function copilotStep(stage, operation) {
     if (errorCode) failure.triageErrorCode = errorCode;
     const providerErrorCode = safeErrorCode(data.providerErrorCode);
     if (providerErrorCode) failure.triageProviderErrorCode = providerErrorCode;
+    const providerErrorType = safeErrorCode(data.providerErrorType);
+    if (providerErrorType) failure.triageProviderErrorType = providerErrorType;
+    const errorHint = safeErrorHint(data.message);
+    if (errorHint) failure.triageErrorHint = errorHint;
     if (Number.isInteger(data.retryAfterSeconds) && data.retryAfterSeconds >= 0 && data.retryAfterSeconds <= 3_600) {
       failure.triageRetryAfterSeconds = data.retryAfterSeconds;
     }

@@ -138,9 +138,10 @@ test('reports only a safe stage when the Copilot model request fails', async () 
           errorType: 'rate_limit',
           errorCode: 'User_Model_Rate_Limited',
           providerErrorCode: 'invalid_request_error',
+          providerErrorType: 'Invalid_Request_Error',
           statusCode: 429,
           retryAfterSeconds: 30,
-          message: 'sensitive provider response',
+          message: 'sensitive provider response: too many requests',
         };
         throw error;
       },
@@ -162,6 +163,8 @@ test('reports only a safe stage when the Copilot model request fails', async () 
       && error.triageHttpStatus === 429
       && error.triageErrorCode === 'user_model_rate_limited'
       && error.triageProviderErrorCode === 'invalid_request_error'
+      && error.triageProviderErrorType === 'invalid_request_error'
+      && error.triageErrorHint === 'rate_limit'
       && error.triageRetryAfterSeconds === 30
       && error.message === 'Copilot operation failed',
   );
@@ -180,6 +183,7 @@ test('omits malformed Copilot error codes from diagnostics', async () => {
           errorType: 'query',
           errorCode: 'Bearer sensitive provider response',
           providerErrorCode: 'api key=sensitive',
+          message: 'sensitive provider response',
         };
         throw error;
       },
@@ -198,6 +202,7 @@ test('omits malformed Copilot error codes from diagnostics', async () => {
     () => copilot.diagnose({ namespace: 'gada-stage' }, 'evidence'),
     (error) => error.triageErrorType === 'query'
       && error.triageErrorCode === undefined
-      && error.triageProviderErrorCode === undefined,
+      && error.triageProviderErrorCode === undefined
+      && error.triageErrorHint === undefined,
   );
 });
